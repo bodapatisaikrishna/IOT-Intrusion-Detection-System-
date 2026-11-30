@@ -144,7 +144,7 @@ The 34 original labels are grouped into the 8 categories like this:
 | **DDoS** | ACK_Fragmentation, HTTP_Flood, ICMP_Flood, ICMP_Fragmentation, PSHACK_Flood, RSTFINFlood, SlowLoris, SYN_Flood, SynonymousIP_Flood, TCP_Flood, UDP_Flood, UDP_Fragmentation |
 | **DoS** | TCP_Flood, SYN_Flood, UDP_Flood, HTTP_Flood |
 | **Mirai** | greip_flood, greeth_flood, udpplain |
-| **Recon** | PingSweep, OSScan, PortScan, HostDiscovery |
+| **Recon** | PingSweep, OSScan, PortScan, HostDiscovery, VulnerabilityScan |
 | **Spoofing** | MITM-ArpSpoofing, DNS_Spoofing |
 | **Web** | SqlInjection, CommandInjection, Backdoor_Malware, Uploading_Attack, XSS, BrowserHijacking |
 | **BruteForce** | DictionaryBruteForce |
@@ -202,7 +202,7 @@ Several notebooks use pre-built **balanced** subsets, so that rare attacks are n
 | `ligthgbm8.ipynb` | LightGBM | Full 10% sample | 8 |
 | `random34class.ipynb` | Random Forest | Full 10% sample | 34 |
 | `lightgbm34class.ipynb` | LightGBM | Full 10% sample | 34 |
-| `random.ipynb` | Random Forest per IoT device category + SHAP | Full 10% sample | 34 |
+| `random.ipynb` | Random Forest per IoT device category (needs a `device` column; otherwise runs on all traffic) | Full 10% sample | 34 |
 | `Logistic Regression.ipynb` | Multinomial Logistic Regression | `balanced_dataset3.csv` | 8 |
 | `adaboost.ipynb` | AdaBoost | `balanced_dataset3.csv` | 8 |
 | `MLP.ipynb` | Deep Multi-Layer Perceptron (Keras) | `balanced_dataset3.csv` | 8 |
@@ -240,6 +240,8 @@ Several notebooks use pre-built **balanced** subsets, so that rare attacks are n
 ---
 
 ## 8. Results in detail
+
+> These numbers come from the saved notebook outputs, recorded **before** the fixes listed in [Section 12.1](#121-fixes-applied-to-the-code). Re-run the notebooks to refresh them.
 
 ### 8.1 Full (imbalanced) 10% sample, 20% test set
 
@@ -449,13 +451,27 @@ Suggested reading order:
 
 ## 12. Known limitations
 
-These are worth knowing before you reuse the code or the numbers:
+These are worth knowing before you reuse the code or the numbers.
+
+### 12.1 Fixes applied to the code
+
+| Issue | Notebooks | Fix |
+|---|---|---|
+| `VulnerabilityScan` rows (3,779) were silently dropped, because the label map used the wrong key `Recon-VulnerabilityScan` | `random8class`, `xgboost8class`, `ligthgbm8`, `ligthgbmbinary` | Key corrected to `VulnerabilityScan`, so these rows are now mapped to **Recon** / **Attack** |
+| Early stopping used the **test set** | `ligthgbm8`, `ligthgbmbinary`, `lightgbm34class`, `tabnet` | Early stopping now uses a 10% validation split taken from the training data |
+| SMOTE ran **before** the train/test split (synthetic test rows), the best epoch was picked on **test** accuracy, and fill values, clipping bounds, scaler and correlation filter were fit on all data | `RNN` | Split first; every preprocessing step and SMOTE are fit on training data only; checkpoints are chosen on a validation split |
+| Scaler fit on all data before the split | `MLP`, `DNN`, `lstm+cnn`, `tabnet` | Split first, then fit the scaler on training data only (`lstm+cnn` split is now stratified too) |
+| Variables that only existed from an earlier run (`feature_names`, `y_test_proba`) | `randombinary`, `random8class` | Defined in the cell, so the notebooks run top to bottom |
+| Typo `'Be2nign'` | `random8class` | Corrected to `'Benign'` |
+| Devices assigned **at random** because CICIoT2023 has no `device` column | `random` | No random devices any more; without a `device` column, all traffic is analysed as one group |
+| Report showed class numbers 0–7 | `adaboost` | Shows class names |
+
+> **Important:** the saved outputs inside the notebooks, and the numbers in [Section 8](#8-results-in-detail), come from the runs **before** these fixes. Re-run the notebooks to get updated results. Expect small changes for LightGBM, TabNet, MLP, DNN and CNN+LSTM, a larger (probably lower) change for the RNN, and slightly better Recon numbers in the 8-class and binary runs now that `VulnerabilityScan` is included.
+
+### 12.2 Remaining limitations
 
 - **Hard-coded paths.** Every notebook points to a local folder, so you must edit the paths (see [11.2](#112-download-the-dataset)).
 - **Balanced CSVs are not included,** and neither is the script that produced them.
-- **`VulnerabilityScan` is dropped in the 8-class and binary-LightGBM notebooks.** The label map uses the key `Recon-VulnerabilityScan`, but the dataset label is `VulnerabilityScan`, so those 3,779 rows are unmapped and removed. Use the key `"VulnerabilityScan"` to keep them.
-- **`random.ipynb` uses synthetic device labels.** CICIoT2023 has no `device` column, so the notebook assigns devices **at random** (it prints a warning). Its per-device-category results show the method only; they say nothing about real device types.
-- **Some cells rely on earlier kernel state.** `randombinary.ipynb` uses `feature_names` without defining it (add `feature_names = X.columns`). The ROC step in the first cell of `random8class.ipynb` uses `y_test_proba` without defining it (add `y_test_proba = rf_model.predict_proba(X_test_scaled)`).
 - **`lightgbm34class.ipynb` has no saved results.** Its saved output stops before training finished.
 - **Duplicates across the split.** Similar flows can still appear in both train and test, which can make scores look better than they would on traffic from a new network.
 - **`IAT` dominates.** It carries about 50% of the importance in some models. Before trusting the model on another network, check whether `IAT` reflects real attack behaviour or an artefact of how the dataset was captured.
